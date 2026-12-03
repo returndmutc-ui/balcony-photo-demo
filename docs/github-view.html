@@ -1,94 +1,60 @@
-<!doctype html>
-<html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; img-src blob:; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
-<title>安淇 · 阳台数字孪生</title>
-<style>
-  :root { color-scheme: light; font: 15px/1.6 system-ui, sans-serif; color: #193c32; background: #eef4f0; }
-  * { box-sizing: border-box; }
-  body { max-width: 1320px; margin: 0 auto; padding: 24px; }
-  a { color: #206450; }
-  h1 { margin: 12px 0 6px; font-size: clamp(24px, 3vw, 34px); }
-  h2 { margin: 0; font-size: 18px; }
-  p { margin: 8px 0; }
-  button, input { font: inherit; }
-  button { color: white; background: #206450; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: wait; }
-  input { min-width: 0; border: 1px solid #b5cabc; border-radius: 8px; padding: 9px 12px; }
-  .small, .muted { color: #607b6f; }
-  .small { font-size: 12px; overflow-wrap: anywhere; }
-  #viewer, .scene-card, .photo-card, .inventory-card { margin-top: 18px; border: 1px solid #d7e4db; border-radius: 14px; background: white; overflow: hidden; }
-  #viewer { padding: 18px; }
-  #viewer label { display: block; font-weight: 650; margin-bottom: 8px; }
-  .token-row { display: flex; gap: 10px; flex-wrap: wrap; }
-  .token-row input { flex: 1 1 280px; }
-  #clear, .subtle { color: #206450; background: #e9f1ed; }
-  #status { margin-bottom: 0; }
-  .workspace { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); gap: 18px; align-items: start; }
-  .panel-head { display: flex; align-items: center; gap: 10px; padding: 15px 18px; border-bottom: 1px solid #e1eae3; }
-  .panel-head h2 { margin-right: auto; }
-  .panel-head button { padding: 6px 10px; font-size: 12px; }
-  #viewport { height: 460px; position: relative; overflow: hidden; background: #e8ede5; }
-  #viewport canvas { display: block; width: 100%; height: 100%; }
-  #viewport.is-overview { height: clamp(320px, 48vh, 500px); }
-  #labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-  .garment-label { position: absolute; transform: translate(-50%, -50%); padding: 4px 7px; border: 1px solid #b7d1be; border-radius: 6px; background: #fffffff0; color: #32584b; font-size: 11px; pointer-events: auto; }
-  .garment-label.active { color: white; background: #206450; }
-  #dry-bars { display: none; }
-  #garment-focus { position: absolute; right: 14px; bottom: 34px; padding: 9px 12px; max-width: 240px; background: #fffffff0; border-radius: 9px; font-size: 12px; }
-  #garment-focus strong, #garment-focus span { display: block; }
-  #garment-focus span { color: #607b6f; }
-  .legend { position: absolute; bottom: 12px; left: 14px; font-size: 11px; color: #466650; pointer-events: none; }
-  .scene-footer { padding: 12px 18px; font-size: 12px; color: #607b6f; }
-  .rack-navigation { display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 12px; }
-  .rack-navigation input { flex: 1; width: 50px; padding: 0; accent-color: #206450; }
-  [hidden] { display: none !important; }
-  .photo-body { padding: 16px; }
-  figure { margin: 0; }
-  #photo { display: block; width: 100%; max-height: 440px; object-fit: contain; border-radius: 8px; }
-  figcaption { margin-top: 10px; }
-  .inventory-card { padding: 18px; }
-  .inventory-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  #inventory { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; padding: 0; margin: 14px 0 0; list-style: none; }
-  .inventory-item { display: block; width: 100%; height: 100%; text-align: left; border: 1px solid #d7e4db; color: #244e3d; background: #f5f8f3; }
-  .inventory-item strong, .inventory-item span { display: block; }
-  .inventory-item span { color: #607b6f; font-size: 12px; }
-  .inventory-item[aria-pressed="true"] { border-color: #206450; background: #e8f2e8; }
-  .scene-card:fullscreen { display: flex; flex-direction: column; border-radius: 0; }
-  .scene-card:fullscreen #viewport { height: auto; flex: 1; }
-  @media (max-width: 760px) { body { padding: 16px; } .workspace { grid-template-columns: 1fr; } #viewport { height: 350px; } }
-</style>
-<main>
-  <a href="./index.html">返回热点照片页</a>
-  <h1>安淇的阳台数字孪生</h1>
-  <p class="muted">查看摄像头照片，以及对应识别结果生成的单层衣架。</p>
-  <form id="viewer">
-    <label for="token">GitHub 照片查看令牌</label>
-    <div class="token-row">
-      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required aria-describedby="token-help">
-      <button id="refresh" type="submit">读取照片与孪生</button>
-      <button id="clear" type="button">清除查看令牌</button>
-    </div>
-    <p id="token-help" class="small">使用仅授权 balcony-photo-inbox 仓库、Contents 读取权限的精细化访问令牌。页面可见时每 15 秒检查更新。</p>
-    <p id="status" role="status">输入查看令牌后点击按钮。</p>
-  </form>
-  <div class="workspace">
-    <section class="scene-card" aria-labelledby="scene-title">
-      <div class="panel-head"><h2 id="scene-title">阳台数字孪生</h2><button id="expand-view" class="subtle" type="button" hidden>全屏</button><button id="reset-view" class="subtle" type="button">复位视角</button></div>
-      <div id="viewport"><div id="labels"></div><div id="dry-bars"></div><div id="garment-focus" hidden><strong></strong><span></span></div><div class="legend">拖动旋转 · 滚轮缩放 · 点击编号查看衣物</div></div>
-      <div id="rack-navigation" class="rack-navigation" hidden><label for="rack-position">沿衣杆查看</label><input id="rack-position" type="range" step=".01" aria-label="衣杆上的查看位置"><button id="rack-overview" class="subtle" type="button">看全架</button></div>
-      <div class="scene-footer"><p id="scene-status" role="status">等待照片与识别结果。</p><p id="recognition-time"></p></div>
-    </section>
-    <section class="photo-card" aria-labelledby="photo-title">
-      <div class="panel-head"><h2 id="photo-title">摄像头照片</h2></div>
-      <div class="photo-body"><p id="photo-note" class="muted">等待读取 latest.jpg。</p><figure id="preview" hidden><img id="photo" alt="GitHub 私有照片仓库中的 latest.jpg"><figcaption id="time" class="small"></figcaption></figure></div>
-    </section>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com https://api.open-meteo.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>安淇 · 阳台数字孪生</title><link rel="stylesheet" href="./twin.css"></head><body>
+<header><a class="brand" href="">AQ<span>安淇 · 智慧阳台<small>BALCONY DIGITAL TWIN</small></span></a><div class="nav">照片感知 <i>→</i> 衣物重建 <i>→</i> 晾干预测</div><span class="chip" id="engine-state">检查识别引擎…</span></header>
+<main><div class="heading"><div><p class="eyebrow">MY BALCONY / 01</p><h1>把阳台，变成看得懂的画面。</h1><p class="muted">照片识别生成衣物模型，结合天气计算每件衣物的预计晾干时间。</p></div><div class="summary"><strong id="total">—</strong><span id="total-note">载入已识别照片</span></div></div>
+<div class="workspace"><section class="scene-card"><div class="panel-head"><h2>阳台数字孪生</h2><span class="tag">可旋转 · 可缩放 · 可点选</span><button class="subtle" id="expand-view" hidden>全屏</button><button class="subtle" id="reset-view">复位视角</button></div><div id="viewport"><div id="labels"></div><div id="dry-bars"></div><div id="garment-focus" hidden><strong></strong><span></span></div><div class="scene-note">根据识别结果绘制</div><div class="legend"><i></i>拖动旋转 · 滚轮缩放 · 点击编号查看衣物</div></div><div id="rack-navigation" class="rack-navigation" hidden><label for="rack-position">沿衣杆查看</label><input type="range" id="rack-position" step=".01" aria-label="衣杆上的查看位置"><button id="rack-overview" class="subtle" type="button">看全架</button></div><div class="scene-footer"><span id="scene-status">正在生成模型…</span><span id="result-source">—</span></div><div class="dry-panel">
+  <p id="dry-status" role="status">衣物挂好后，点击「开始记录」</p>
+  <div class="dry-actions">
+    <button id="dry-start" type="button" disabled>开始记录</button>
+    <button id="dry-stop" type="button" class="secondary" hidden>结束本批</button>
+    <button id="dry-capture" type="button" class="secondary" disabled>拍照复核</button>
+    <button id="dry-upload" type="button" class="secondary" disabled>上传刚拍的照片</button>
+    <button id="dry-verify" type="button" disabled>核验照片</button>
+    <input id="dry-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
   </div>
-  <section class="inventory-card" aria-labelledby="inventory-title"><div class="inventory-header"><h2 id="inventory-title">衣物清单</h2><span id="count" class="small">未读取</span></div><p id="inventory-note" class="small">识别完成后，可点选衣物查看对应模型。</p><ul id="inventory"></ul></section>
-</main>
-<script src="./twin-assets/three.min.js" defer></script>
-<script src="./twin-assets/OrbitControls.js" defer></script>
-<script src="./twin-assets/scene.js" defer></script>
-<script src="./github-twin.js" defer></script>
+  <img id="dry-photo-preview" alt="本批衣物的核验照片" hidden>
+  <p class="small muted" id="dry-message" aria-live="polite"></p>
+  <ul id="dry-findings" class="small"></ul>
+  <p class="small muted dry-explanation">进度按温湿度、风速和日照估算。缺少环境数据的时段会暂停累计。照片复核检查可见湿迹，收衣时请再检查厚接缝。</p>
+</div></section>
+<aside class="photo-card"><div class="panel-head"><h2>ESP 阳台摄像头</h2><span class="tag" id="recognition-model">识别模型</span></div><div class="photo"><img id="photo" alt="阳台识别照片" hidden><p class="small muted" id="github-photo-empty" hidden>等待摄像头照片</p></div><div class="photo-body"><div id="local-camera-controls"><p class="small"><label for="camera-source">摄像头连接</label> <select id="camera-source"><option value="wifi">Wi-Fi 热点</option><option value="auto">自动（USB 优先）</option></select></p><div class="actions"><button id="capture-twin">拍照并生成孪生</button><button class="secondary" id="recognize">识别当前照片</button><label class="button secondary">换张照片<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="secondary" id="capture">只拍照</button></div><details><summary>DeepSeek API 密钥</summary><div class="key-row"><input type="password" id="key" autocomplete="off" aria-label="DeepSeek API Key" placeholder="DeepSeek API Key（仅本次运行）"><button id="key-save">本次使用</button></div></details></div>
+<form id="github-camera-form" autocomplete="off" hidden><label for="github-camera-token">GitHub 照片查看令牌</label><div class="key-row"><input id="github-camera-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button id="github-camera-refresh" type="submit">连接 / 同步</button></div><p class="small muted">使用之前的只读令牌。每 15 秒检查一次新照片和识别结果。</p><button id="github-camera-clear" class="secondary" type="button">清除令牌</button></form>
+<p id="photo-origin" class="small"></p><p id="capture-status" class="muted small" aria-live="polite">正在连接照片来源…</p></div></aside></div>
+<section class="weather-card"><div class="panel-head"><h2>晾晒环境</h2><span id="weather-source" class="muted small">正在读取莲花路天气…</span><button class="subtle" id="weather-refresh">刷新天气</button></div>
+<div class="weather-body"><div class="weather-mode"><label>计算数据来源<select id="mode"><option value="live">莲花路逐小时天气</option><option value="manual">手动天气 / 课堂演示</option></select></label><span class="small muted" id="weather-time">—</span></div><div class="fields">
+<label>气温 <span>℃</span><input id="temperature" type="number" min="5" max="40" step="0.1" value="25"></label><label>相对湿度 <span>%</span><input id="humidity" type="number" min="10" max="100" step="1" value="60"></label><label>天气<select id="condition"><option value="sunny">晴</option><option value="cloudy">多云</option><option value="overcast" selected>阴</option><option value="rain">雨</option><option value="night">夜间</option></select></label>
+<label>衣物附近风速 <span>m/s</span><input id="local-wind" type="number" min="0" max="10" step="0.1" value="0.3"></label><label>日照<select id="solar"><option value="0">遮阴</option><option value="0.5">部分直晒</option><option value="1">充分直晒</option></select></label><label>脱水<select id="spin"><option value="normal">普通机器脱水</option><option value="high">高速脱水</option><option value="low">低速脱水</option><option value="hand">手拧</option></select></label><label>晾挂<select id="hanging"><option value="spread">展开晾挂</option><option value="close">靠得较近</option><option value="folded">折叠</option></select></label><label>避雨<select id="sheltered"><option value="true">有遮挡，不会淋雨</option><option value="false">暴露，可能淋雨</option></select></label></div>
+<div class="weather-bottom"><p id="weather-warning" class="small muted">局地风速默认0.3 m/s，未用预报10米风速代替。预测从刚洗完的湿衣状态开始。</p><button id="calculate">更新晾干预测</button></div></div></section>
+<section class="outfit-card" aria-labelledby="outfit-heading">
+  <div class="panel-head"><h2 id="outfit-heading">今日穿搭</h2><span id="outfit-weather" class="tag">等待天气</span></div>
+  <div class="outfit-layout">
+    <div class="outfit-copy">
+      <p class="eyebrow">TODAY'S OUTFIT</p>
+      <p class="muted small">填写四项信息，查看今天适合穿的衣服。</p>
+      <form id="outfit-form" class="outfit-form">
+        <label for="outfit-gender">性别<select id="outfit-gender" required><option value="">请选择</option><option value="female">女</option><option value="male">男</option><option value="neutral">中性款 / 不限</option></select></label>
+        <label for="outfit-age">年龄 <span>岁</span><input id="outfit-age" type="number" min="0" max="120" step="1" required placeholder="例如 12"></label>
+        <label for="outfit-height">身高 <span>cm</span><input id="outfit-height" type="number" min="40" max="250" step="0.1" required placeholder="例如 150"></label>
+        <label for="outfit-weight">体重 <span>kg</span><input id="outfit-weight" type="number" min="2" max="350" step="0.1" required placeholder="例如 42"></label>
+        <button type="submit">生成今日穿搭</button>
+      </form>
+      <div id="outfit-result" class="outfit-result" aria-live="polite">
+        <h3 id="outfit-title">你的穿搭会在这里显示</h3>
+        <ul id="outfit-pieces"></ul>
+        <p class="small muted" id="outfit-note">身高和体重用于调整人物示意的比例。</p>
+        <div id="outfit-hair-result" class="outfit-hair-result" hidden>
+          <div><span>今日发型</span> <strong id="outfit-hair-name"></strong></div>
+          <p class="small muted" id="outfit-hair-note"></p>
+        </div>
+      </div>
+    </div>
+    <figure class="outfit-stage">
+      <div id="outfit-avatar"></div>
+      <figcaption id="outfit-caption">人物穿搭示意</figcaption>
+    </figure>
+  </div>
+</section>
+<div class="lower"><section class="items-card"><div class="panel-head"><h2>衣物与预计晾干时间</h2><span class="tag" id="prediction-mode">待计算</span><button class="subtle" id="add-garment">＋ 衣物</button></div><div id="items" class="item-list"></div><p class="footnote">点击类别、尺码可修正参数。基准时长尚未实测校准；“预计晾干”不等于检测到已干。照片无法确认面料和真实尺寸，默认使用类别参数与M码。</p></section>
+<aside class="recommend-card"><div class="panel-head"><h2>今天适合洗什么</h2><span class="tag" id="season-current">—</span></div><div class="recommend-body"><h3 id="recommend-title">等待环境数据</h3><p id="recommend-text" class="muted">—</p><div id="recommend-tags" class="recommend-tags"></div><div id="risk" class="risk"></div><h4>四季洗衣参考</h4><div class="season-tabs"><button data-season="spring">春</button><button data-season="summer">夏</button><button data-season="autumn">秋</button><button data-season="winter">冬</button></div><p id="season-text" class="small muted"></p><p class="small muted">季节提供换季参考；具体时间仍由实际天气和衣物参数计算。</p></div></aside></div>
+<details class="formula"><summary>查看计算公式与默认参数</summary><p>复用 drying_algorithm_v1：t = t₀ × K脱水 × K晾挂 × J₀ / J。逐小时天气则累计 ΔP = J / (J₀ × t₀ × K脱水 × K晾挂) × Δt，直到达到1。</p><p>J₀ = 0.0751022 kg/(m²·h)。J 由温湿度、局地风速及日照经湿表面能量平衡计算。部分衣物的新基准为工程初值：普通长裤6h、长袖5h、短裤3h、袜子3h、内衣裤2.5h、床单8h、被套10h。</p><p>未来天气为区域模型数据，非阳台实测；局地风速和受光状态由你设置。物品颜色按识别文本匹配，当前三维画面不是照片的精确扫描。</p></details>
+<footer>安淇科创项目 · 摄像头感知 × 数字孪生 × 晾晒预测<span>天气来源 <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo</a> · 每15分钟更新</span></footer></main>
+<script src="./vendor/three.min.js"></script><script src="./vendor/OrbitControls.js"></script><script src="./scene.js"></script><script src="./outfit.js"></script><script src="./pages-camera.js"></script><script src="./pages-engine.js"></script><script src="./drying.js"></script><script src="./twin.js"></script></body></html>
