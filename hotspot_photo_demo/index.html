@@ -20,12 +20,14 @@
 <main>
   <h1>阳台摄像头 · 照片接收</h1>
   <form id="viewer">
-    <label for="receiver">照片接收端地址</label>
-    <input id="receiver" type="url" inputmode="url" placeholder="留空使用当前网站">
+    <label for="receiver">接收端地址（电脑的热点 IP 或 HTTPS 地址）</label>
+    <input id="receiver" type="url" inputmode="url" placeholder="例如 http://192.168.43.8:8768，本机页面可留空" aria-describedby="connection-help">
+    <p id="connection-help">在 GitHub 页面填写电脑的热点地址。Chrome 或 Edge 提示访问本地网络时，请选择允许。</p>
     <label for="token">照片查看密钥</label>
     <input id="token" type="password" autocomplete="off" required>
     <button id="refresh" type="submit">查看最新照片</button>
     <p id="status" role="status">输入查看密钥后点击按钮。</p>
+    <p><a id="direct-link" hidden target="_blank" rel="noopener noreferrer">直接打开热点内的照片页</a></p>
   </form>
   <figure id="preview" hidden>
     <img id="photo" alt="阳台摄像头最近上传的照片">
@@ -36,10 +38,21 @@
   const byId = id => document.getElementById(id);
   let photoUrl;
 
+  function isPrivateIPv4(hostname) {
+    const parts = hostname.split('.');
+    if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return false;
+    const octets = parts.map(Number);
+    return octets[0] === 10 || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+      || (octets[0] === 192 && octets[1] === 168);
+  }
+
   byId('viewer').addEventListener('submit', async event => {
     event.preventDefault();
     const button = byId('refresh');
     const status = byId('status');
+    const directLink = byId('direct-link');
+    let localHttp = false;
+    directLink.hidden = true;
     button.disabled = true;
     status.textContent = '正在读取照片…';
     try {
@@ -48,15 +61,26 @@
       if (!['http:', 'https:'].includes(receiver.protocol) || receiver.username || receiver.password) {
         throw new Error('请填写有效的接收端地址。');
       }
-      if (receiver.origin !== location.origin && receiver.protocol !== 'https:') {
-        throw new Error('跨网站查看需要 HTTPS 接收端。局域网测试时请直接打开接收端页面。');
+      localHttp = receiver.protocol === 'http:' && isPrivateIPv4(receiver.hostname);
+      if (receiver.origin !== location.origin && receiver.protocol !== 'https:' && !localHttp) {
+        throw new Error('请使用电脑热点内的 IPv4 地址或 HTTPS 接收端地址。');
       }
-      const response = await fetch(new URL('/api/photo', receiver), {
-        headers: { Authorization: 'Bearer ' + byId('token').value.trim() },
+      if (localHttp && receiver.origin !== location.origin) {
+        directLink.href = receiver.origin + '/';
+        directLink.hidden = false;
+        status.textContent = '请在浏览器提示中允许访问本地网络，正在读取照片…';
+      }
+      const token = byId('token').value.trim();
+      if (!token) throw new Error('请填写照片查看密钥。');
+      const options = {
+        headers: { Authorization: 'Bearer ' + token },
+        mode: 'cors',
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.timeout(10000),
-      });
+      };
+      if (localHttp && receiver.origin !== location.origin) options.targetAddressSpace = 'local';
+      const response = await fetch(new URL('/api/photo', receiver), options);
       if (response.status === 401) throw new Error('请检查照片查看密钥。');
       if (response.status === 404) throw new Error('还没有收到照片。请让摄像头先上传一张。');
       if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/jpeg') {
@@ -72,7 +96,8 @@
       status.textContent = '已收到照片。';
     } catch (error) {
       status.textContent = error instanceof TypeError || error.name === 'TimeoutError'
-        ? '无法连接接收端，请检查地址和网络。' : error.message;
+        ? (localHttp ? '请确认设备连接同一热点，并允许浏览器访问本地网络。也可直接打开下方的热点照片页。'
+          : '无法连接接收端，请检查地址和网络。') : error.message;
     } finally {
       button.disabled = false;
     }

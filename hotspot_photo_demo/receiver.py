@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import threading
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,14 +14,20 @@ MAX_JPEG_BYTES = 2 * 1024 * 1024
 VIEWER = Path(__file__).with_name("index.html")
 
 
+class PhotoState:
+    def __init__(self):
+        self.latest = None
+        self.lock = threading.Lock()
+
+
 class PhotoReceiver(ThreadingHTTPServer):
-    def __init__(self, address, upload_token, view_token, allowed_origin=""):
+    def __init__(self, address, upload_token, view_token, allowed_origin="", *, state=None, read_only=False):
         super().__init__(address, Handler)
         self.upload_token = upload_token
         self.view_token = view_token
         self.allowed_origin = allowed_origin
-        self.latest = None
-        self.photo_lock = threading.Lock()
+        self.state = state if state is not None else PhotoState()
+        self.read_only = read_only
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,8 +70,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(self.server.view_token):
             self.send_json(401, {"error": "查看密钥无效。"}, cors=True)
             return
-        with self.server.photo_lock:
-            photo = self.server.latest
+        with self.server.state.lock:
+            photo = self.server.state.latest
         if photo is None:
             self.send_json(404, {"error": "还没有收到摄像头照片。"}, cors=True)
             return
@@ -83,6 +90,9 @@ class Handler(BaseHTTPRequestHandler):
         }, cors=True)
 
     def do_POST(self):
+        if self.server.read_only:
+            self.send_payload(405, b"", "text/plain", {"Allow": "GET, OPTIONS"})
+            return
         if self.path != "/api/photo":
             self.send_json(404, {"error": "上传地址不存在。"})
             return
@@ -108,9 +118,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(data) != size or not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
             self.send_json(400, {"error": "JPEG 数据不完整。"})
             return
-        with self.server.photo_lock:
+        with self.server.state.lock:
             received_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-            self.server.latest = (data, received_at)
+            self.server.state.latest = (data, received_at)
         self.send_json(201, {"received_at": received_at, "bytes": size})
 
 
@@ -122,7 +132,15 @@ def main():
     bind = os.environ.get("PHOTO_BIND", "127.0.0.1")
     port = int(os.environ.get("PHOTO_PORT", "8768"))
     origin = os.environ.get("PHOTO_ALLOWED_ORIGIN", "")
-    with PhotoReceiver((bind, port), upload_token, view_token, origin) as receiver:
+    view_port = os.environ.get("PHOTO_VIEW_PORT", "")
+    state = PhotoState()
+    with ExitStack() as servers:
+        receiver = servers.enter_context(PhotoReceiver((bind, port), upload_token, view_token, origin, state=state))
+        if view_port:
+            viewer = servers.enter_context(PhotoReceiver(("127.0.0.1", int(view_port)), "", view_token, origin,
+                                                        state=state, read_only=True))
+            threading.Thread(target=viewer.serve_forever, daemon=True).start()
+            print(f"只读照片页：http://127.0.0.1:{viewer.server_port}/", flush=True)
         print(f"照片接收页：http://{bind}:{receiver.server_port}/", flush=True)
         receiver.serve_forever()
 

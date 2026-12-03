@@ -13,4 +13,6 @@ Windows 防火墙需要允许当前热点的设备访问接收端 TCP 8768。部
 
 ## GitHub Pages
 
-把 `index.html` 放到 GitHub Pages 的发布目录。网页上填写可访问的 HTTPS 接收端地址与查看密钥。接收端设置 `PHOTO_ALLOWED_ORIGIN` 为对应的 Pages 来源，例如 `https://你的用户名.github.io`，并由 HTTPS 反向代理提供访问。手机热点内的 HTTP 接收端供本地联调用。
+把 `index.html` 放到 GitHub Pages 的发布目录。电脑和摄像头接入同一个手机热点后，运行 `& .\hotspot_photo_demo\start.ps1 -AllowPages -ShowViewKey`。在 GitHub 网页填写脚本显示的电脑热点地址（例如 `http://192.168.43.8:8768`）和查看密钥，再点「查看最新照片」。使用支持本地网络访问的 Chrome 或 Edge，并在浏览器提示时允许网站访问本地网络。若浏览器阻止访问，可点击页面上的「直接打开热点内的照片页」。
+
+`-AllowPages` 默认允许来源 `https://returndmutc-ui.github.io`，并启用 `127.0.0.1:8769` 的只读查看端。其他 Pages 来源通过 `-PagesOrigin 'https://用户名.github.io'` 指定。热点断开时会先启动本机测试端，接入热点后需重启接收端以使用新的热点 IP。网页也支持填写 HTTPS 接收端地址，跨站读取使用相同的查看密钥。
