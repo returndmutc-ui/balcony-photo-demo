@@ -3,151 +3,92 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>阳台摄像头 · GitHub 照片</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; img-src blob:; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>安淇 · 阳台数字孪生</title>
 <style>
-  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #19332d; background: #eef4f0; }
+  :root { color-scheme: light; font: 15px/1.6 system-ui, sans-serif; color: #193c32; background: #eef4f0; }
   * { box-sizing: border-box; }
-  body { max-width: 740px; margin: 0 auto; padding: 28px 18px; }
-  h1 { margin: 12px 0 14px; font-size: 1.8rem; }
-  form, figure { margin: 0 0 16px; background: white; border: 1px solid #d7e4db; border-radius: 12px; padding: 18px; }
-  label { display: block; font-weight: 650; margin-bottom: 5px; }
-  input { width: 100%; margin: 0 0 12px; font: inherit; border: 1px solid #9db4a7; border-radius: 7px; padding: 8px 10px; }
-  button { font: inherit; font-weight: 650; color: white; background: #206450; border: 0; border-radius: 7px; padding: 8px 14px; cursor: pointer; }
-  button:disabled { opacity: .65; cursor: wait; }
-  #clear { color: #206450; background: #e9f1ed; }
+  body { max-width: 1320px; margin: 0 auto; padding: 24px; }
   a { color: #206450; }
-  .small { font-size: .9rem; overflow-wrap: anywhere; }
-  img { display: block; width: 100%; height: auto; border-radius: 7px; }
-  figcaption { margin-top: 9px; }
+  h1 { margin: 12px 0 6px; font-size: clamp(24px, 3vw, 34px); }
+  h2 { margin: 0; font-size: 18px; }
+  p { margin: 8px 0; }
+  button, input { font: inherit; }
+  button { color: white; background: #206450; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  input { min-width: 0; border: 1px solid #b5cabc; border-radius: 8px; padding: 9px 12px; }
+  .small, .muted { color: #607b6f; }
+  .small { font-size: 12px; overflow-wrap: anywhere; }
+  #viewer, .scene-card, .photo-card, .inventory-card { margin-top: 18px; border: 1px solid #d7e4db; border-radius: 14px; background: white; overflow: hidden; }
+  #viewer { padding: 18px; }
+  #viewer label { display: block; font-weight: 650; margin-bottom: 8px; }
+  .token-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .token-row input { flex: 1 1 280px; }
+  #clear, .subtle { color: #206450; background: #e9f1ed; }
+  #status { margin-bottom: 0; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); gap: 18px; align-items: start; }
+  .panel-head { display: flex; align-items: center; gap: 10px; padding: 15px 18px; border-bottom: 1px solid #e1eae3; }
+  .panel-head h2 { margin-right: auto; }
+  .panel-head button { padding: 6px 10px; font-size: 12px; }
+  #viewport { height: 460px; position: relative; overflow: hidden; background: #e8ede5; }
+  #viewport canvas { display: block; width: 100%; height: 100%; }
+  #viewport.is-overview { height: clamp(320px, 48vh, 500px); }
+  #labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .garment-label { position: absolute; transform: translate(-50%, -50%); padding: 4px 7px; border: 1px solid #b7d1be; border-radius: 6px; background: #fffffff0; color: #32584b; font-size: 11px; pointer-events: auto; }
+  .garment-label.active { color: white; background: #206450; }
+  #dry-bars { display: none; }
+  #garment-focus { position: absolute; right: 14px; bottom: 34px; padding: 9px 12px; max-width: 240px; background: #fffffff0; border-radius: 9px; font-size: 12px; }
+  #garment-focus strong, #garment-focus span { display: block; }
+  #garment-focus span { color: #607b6f; }
+  .legend { position: absolute; bottom: 12px; left: 14px; font-size: 11px; color: #466650; pointer-events: none; }
+  .scene-footer { padding: 12px 18px; font-size: 12px; color: #607b6f; }
+  .rack-navigation { display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 12px; }
+  .rack-navigation input { flex: 1; width: 50px; padding: 0; accent-color: #206450; }
+  [hidden] { display: none !important; }
+  .photo-body { padding: 16px; }
+  figure { margin: 0; }
+  #photo { display: block; width: 100%; max-height: 440px; object-fit: contain; border-radius: 8px; }
+  figcaption { margin-top: 10px; }
+  .inventory-card { padding: 18px; }
+  .inventory-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #inventory { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; padding: 0; margin: 14px 0 0; list-style: none; }
+  .inventory-item { display: block; width: 100%; height: 100%; text-align: left; border: 1px solid #d7e4db; color: #244e3d; background: #f5f8f3; }
+  .inventory-item strong, .inventory-item span { display: block; }
+  .inventory-item span { color: #607b6f; font-size: 12px; }
+  .inventory-item[aria-pressed="true"] { border-color: #206450; background: #e8f2e8; }
+  .scene-card:fullscreen { display: flex; flex-direction: column; border-radius: 0; }
+  .scene-card:fullscreen #viewport { height: auto; flex: 1; }
+  @media (max-width: 760px) { body { padding: 16px; } .workspace { grid-template-columns: 1fr; } #viewport { height: 350px; } }
 </style>
 <main>
   <a href="./index.html">返回热点照片页</a>
-  <h1>查看 GitHub 中的阳台照片</h1>
-  <p class="small">照片位置 returndmutc-ui/balcony-photo-inbox · latest.jpg</p>
+  <h1>安淇的阳台数字孪生</h1>
+  <p class="muted">查看摄像头照片，以及对应识别结果生成的单层衣架。</p>
   <form id="viewer">
     <label for="token">GitHub 照片查看令牌</label>
-    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required aria-describedby="token-help">
-    <p id="token-help" class="small">使用仅授权 balcony-photo-inbox 仓库、Contents 读取权限的精细化访问令牌。令牌用于本页向 GitHub API 读取照片。</p>
-    <button id="refresh" type="submit">查看最新照片</button>
-    <button id="clear" type="button">清除查看令牌</button>
+    <div class="token-row">
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required aria-describedby="token-help">
+      <button id="refresh" type="submit">读取照片与孪生</button>
+      <button id="clear" type="button">清除查看令牌</button>
+    </div>
+    <p id="token-help" class="small">使用仅授权 balcony-photo-inbox 仓库、Contents 读取权限的精细化访问令牌。页面可见时每 15 秒检查更新。</p>
     <p id="status" role="status">输入查看令牌后点击按钮。</p>
   </form>
-  <figure id="preview" hidden>
-    <img id="photo" alt="GitHub 私有照片仓库中的 latest.jpg">
-    <figcaption id="time"></figcaption>
-  </figure>
+  <div class="workspace">
+    <section class="scene-card" aria-labelledby="scene-title">
+      <div class="panel-head"><h2 id="scene-title">阳台数字孪生</h2><button id="expand-view" class="subtle" type="button" hidden>全屏</button><button id="reset-view" class="subtle" type="button">复位视角</button></div>
+      <div id="viewport"><div id="labels"></div><div id="dry-bars"></div><div id="garment-focus" hidden><strong></strong><span></span></div><div class="legend">拖动旋转 · 滚轮缩放 · 点击编号查看衣物</div></div>
+      <div id="rack-navigation" class="rack-navigation" hidden><label for="rack-position">沿衣杆查看</label><input id="rack-position" type="range" step=".01" aria-label="衣杆上的查看位置"><button id="rack-overview" class="subtle" type="button">看全架</button></div>
+      <div class="scene-footer"><p id="scene-status" role="status">等待照片与识别结果。</p><p id="recognition-time"></p></div>
+    </section>
+    <section class="photo-card" aria-labelledby="photo-title">
+      <div class="panel-head"><h2 id="photo-title">摄像头照片</h2></div>
+      <div class="photo-body"><p id="photo-note" class="muted">等待读取 latest.jpg。</p><figure id="preview" hidden><img id="photo" alt="GitHub 私有照片仓库中的 latest.jpg"><figcaption id="time" class="small"></figcaption></figure></div>
+    </section>
+  </div>
+  <section class="inventory-card" aria-labelledby="inventory-title"><div class="inventory-header"><h2 id="inventory-title">衣物清单</h2><span id="count" class="small">未读取</span></div><p id="inventory-note" class="small">识别完成后，可点选衣物查看对应模型。</p><ul id="inventory"></ul></section>
 </main>
-<script>
-  const PHOTO_API = 'https://api.github.com/repos/returndmutc-ui/balcony-photo-inbox/contents/latest.jpg';
-  const MAX_BYTES = 2 * 1024 * 1024;
-  const byId = id => document.getElementById(id);
-  let photoUrl;
-
-  async function readPhoto(response) {
-    if (!response.body) throw new Error('GitHub 没有返回照片内容。');
-    const declared = response.headers.get('content-length');
-    if (declared && Number(declared) > MAX_BYTES) {
-      await response.body.cancel();
-      throw new Error('照片超过 2 MiB，请上传较小的 JPEG。');
-    }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > MAX_BYTES) {
-          await reader.cancel();
-          throw new Error('照片超过 2 MiB，请上传较小的 JPEG。');
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const data = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      data.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    if (size < 4 || data[0] !== 0xff || data[1] !== 0xd8 || data[size - 2] !== 0xff || data[size - 1] !== 0xd9) {
-      throw new Error('latest.jpg 的 JPEG 数据不完整，请重新上传照片。');
-    }
-    return new Blob([data], { type: 'image/jpeg' });
-  }
-
-  function setBusy(busy) {
-    for (const id of ['refresh', 'clear', 'token']) byId(id).disabled = busy;
-  }
-
-  byId('viewer').addEventListener('submit', async event => {
-    event.preventDefault();
-    const status = byId('status');
-    const token = byId('token').value.trim();
-    if (!/^github_pat_[A-Za-z0-9_]{10,240}$/.test(token)) {
-      status.textContent = '请输入 github_pat_ 开头的 GitHub 精细化访问令牌。';
-      return;
-    }
-    setBusy(true);
-    status.textContent = '正在从 GitHub 读取 latest.jpg…';
-    let nextPhotoUrl;
-    try {
-      const response = await fetch(PHOTO_API, {
-        method: 'GET',
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github.raw+json' },
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        redirect: 'error',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(20000),
-      });
-      if (response.status === 401) throw new Error('查看令牌无效或已过期，请重新填写。');
-      if (response.status === 403 || response.status === 429) {
-        throw new Error(response.headers.get('x-ratelimit-remaining') === '0' || response.status === 429
-          ? 'GitHub 请求次数已达上限，请稍后重试。'
-          : '访问被拒绝，请确认令牌有照片仓库的 Contents 读取权限。');
-      }
-      if (response.status === 404) throw new Error('尚未找到 latest.jpg，请确认已上传照片并已授权读取该仓库。');
-      if (!response.ok) throw new Error('GitHub 暂时无法读取照片，请稍后重试。');
-      nextPhotoUrl = URL.createObjectURL(await readPhoto(response));
-      const probe = new Image();
-      probe.src = nextPhotoUrl;
-      try {
-        await probe.decode();
-      } catch {
-        throw new Error('照片无法解码，请重新上传摄像头拍摄的 JPEG。');
-      }
-      if (!probe.naturalWidth || !probe.naturalHeight || probe.naturalWidth > 4096 || probe.naturalHeight > 4096) {
-        throw new Error('照片尺寸过大，请使用 4096 像素以内的 JPEG。');
-      }
-      byId('photo').src = nextPhotoUrl;
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
-      photoUrl = nextPhotoUrl;
-      nextPhotoUrl = undefined;
-      byId('time').textContent = 'latest.jpg · 读取时间 ' + new Date().toLocaleString('zh-CN');
-      byId('preview').hidden = false;
-      status.textContent = '已读取 latest.jpg。';
-    } catch (error) {
-      status.textContent = error instanceof TypeError || error.name === 'TimeoutError'
-        ? '无法连接 GitHub，请检查网络后重试。' : error.message;
-    } finally {
-      if (nextPhotoUrl) URL.revokeObjectURL(nextPhotoUrl);
-      setBusy(false);
-    }
-  });
-
-  byId('clear').addEventListener('click', () => {
-    byId('token').value = '';
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = undefined;
-    byId('photo').removeAttribute('src');
-    byId('preview').hidden = true;
-    byId('time').textContent = '';
-    byId('status').textContent = '查看令牌已清除。';
-  });
-</script>
+<script src="./twin-assets/three.min.js" defer></script>
+<script src="./twin-assets/OrbitControls.js" defer></script>
+<script src="./twin-assets/scene.js" defer></script>
+<script src="./github-twin.js" defer></script>
