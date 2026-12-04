@@ -235,6 +235,7 @@ function clearHostedRecognition(message) {
 async function initHosted() {
   $('local-camera-controls').hidden = true;
   $('github-camera-form').hidden = false;
+  $('github-remote-controls').hidden = false;
   $('github-photo-empty').hidden = false;
   $('engine-state').textContent = 'GitHub Actions · 自动识别';
   $('recognition-model').textContent = '云端识别';

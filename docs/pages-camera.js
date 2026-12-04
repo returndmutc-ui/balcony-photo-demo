@@ -9,6 +9,11 @@ window.BalconyGithubCamera = (() => {
   const interval = 15_000;
   const photoPath = 'latest.jpg';
   const resultPath = 'latest-recognition.json';
+  const requestPath = 'capture-request.json';
+  const statusPath = 'capture-status.json';
+  const remoteDisconnected = '连接下方的 GitHub 查看令牌后可查看拍照进度。';
+  const timestamp = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', month: 'numeric',
+    day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
 
   class RequestError extends Error {
     constructor(status, message) {
@@ -101,14 +106,70 @@ window.BalconyGithubCamera = (() => {
     }
   }
 
+  async function readCaptureMarker(path, token, signal) {
+    let bytes;
+    try {
+      bytes = await readRaw(path, 1024, token, signal);
+    } catch (error) {
+      if (error.status === 404) return null;
+      throw error;
+    }
+
+    const result = JSON.parse(new TextDecoder().decode(bytes));
+    const validTimestamp = value => Number.isSafeInteger(value) && value > 0 && value <= 253402300799;
+    const validPayload = path === requestPath
+      ? validTimestamp(result?.issued_at) && validTimestamp(result.expires_at)
+        && result.expires_at > result.issued_at && result.expires_at - result.issued_at <= 300
+      : result?.status === 'uploaded' && typeof result.photo_sha256 === 'string' && /^[0-9a-f]{64}$/.test(result.photo_sha256);
+    if (result?.schema_version !== 1 || typeof result.request_id !== 'string'
+        || !/^[0-9]{1,20}$/.test(result.request_id) || !validPayload) {
+      throw new Error('远程拍照记录格式错误。');
+    }
+    return result;
+  }
+
   function start({setPhoto, setStatus, clearRecognition, applyRecognition}) {
     const form = document.getElementById('github-camera-form');
     const input = document.getElementById('github-camera-token');
     const refresh = document.getElementById('github-camera-refresh');
     const clear = document.getElementById('github-camera-clear');
+    const remote = document.getElementById('github-remote-status');
     let token = '';
     let timer, controller, photoUrl, photoHash, appliedKey, appliedStatus;
     let revision = 0;
+
+    function setRemote(message) {
+      if (remote.textContent !== message) remote.textContent = message;
+    }
+
+    function showCapture({markers, error}, recognitionFailed) {
+      if (error) {
+        if (error.status === 401 || error.status === 403) setRemote('查看令牌无法读取拍照进度，请检查私有仓库的 Contents 读取权限。');
+        else setRemote('暂时无法读取拍照进度，会自动重试。');
+        return;
+      }
+      const [latest, uploaded] = markers;
+      if (!latest) {
+        setRemote(photoHash ? '尚未收到远程拍照请求。' : '暂未查到远程拍照请求。若已运行，请检查查看令牌权限。');
+        return;
+      }
+      const label = '最近请求（' + timestamp.format(latest.issued_at * 1000) + '）';
+      if (uploaded?.request_id === latest.request_id) {
+        if (uploaded.photo_sha256 !== photoHash) {
+          setRemote(label + '已拍照并上传，当前显示的照片尚未匹配本次请求。');
+        } else if (appliedKey) {
+          setRemote(label + '已拍照并上传，三维衣架已同步。');
+        } else {
+          setRemote(label + (recognitionFailed
+            ? '已拍照并同步，云端识别暂未完成。'
+            : '已拍照并同步，正在等待云端识别。'));
+        }
+      } else if (Date.now() >= latest.expires_at * 1000) {
+        setRemote(label + '已过期，未收到本次照片。可以重新发起远程拍照。');
+      } else {
+        setRemote(label + '已发出，正在等待摄像头上传照片。');
+      }
+    }
 
     function cancel() {
       revision++;
@@ -161,6 +222,10 @@ window.BalconyGithubCamera = (() => {
       refresh.disabled = true;
       const timeout = setTimeout(() => request.abort(), 20_000);
       let nextInterval = interval;
+      let recognitionFailed = false;
+      const pendingCapture = Promise.all([requestPath, statusPath]
+        .map(path => readCaptureMarker(path, token, request.signal)))
+        .then(markers => ({markers}), error => ({error}));
       try {
         const pending = readRaw(resultPath, 256 * 1024, token, request.signal)
           .then(bytes => ({bytes}), error => ({error}));
@@ -182,6 +247,7 @@ window.BalconyGithubCamera = (() => {
           return;
         }
         if (result.status === 'error') {
+          recognitionFailed = true;
           if (appliedKey) {
             appliedKey = undefined;
             clearRecognition('当前照片尚未识别');
@@ -210,12 +276,21 @@ window.BalconyGithubCamera = (() => {
         setStatus(error.name === 'AbortError' || error instanceof TypeError
           ? '无法连接 GitHub，请检查网络。' : error.message);
         if (error.status === 401 || error.status === 403) {
+          request.abort();
           token = '';
           input.value = '';
           resetPhoto();
+          setRemote('请重新连接有效的查看令牌，以查看拍照进度。');
         }
         if (error.status === 429) nextInterval = 60_000;
       } finally {
+        if (requestRevision === revision && token) {
+          const capture = await pendingCapture;
+          if (requestRevision === revision && token) {
+            showCapture(capture, recognitionFailed);
+            if (capture.error?.status === 429) nextInterval = 60_000;
+          }
+        }
         clearTimeout(timeout);
         if (requestRevision === revision) {
           controller = undefined;
@@ -235,6 +310,7 @@ window.BalconyGithubCamera = (() => {
       cancel();
       if (token !== next) resetPhoto();
       token = next;
+      setRemote('正在读取远程拍照进度…');
       setStatus('正在读取摄像头照片与识别结果…');
       poll();
     });
@@ -244,6 +320,7 @@ window.BalconyGithubCamera = (() => {
       token = '';
       input.value = '';
       resetPhoto();
+      setRemote(remoteDisconnected);
       setStatus('已清除查看令牌，自动同步已暂停。');
     });
 

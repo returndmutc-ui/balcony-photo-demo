@@ -152,6 +152,9 @@ main { max-width: 1640px; }
   border-radius: 7px;
 }
 #github-camera-form p { margin: 6px 0; }
+#github-remote-controls a { text-decoration: none; }
+#github-remote-controls p { margin: 6px 0; }
+#github-remote-status { color: #37594d; }
 #github-photo-empty {
   display: grid;
   height: 100%;
