@@ -142,9 +142,9 @@ main { max-width: 1640px; }
 
 .photo-card [hidden], .dry-actions button[hidden] { display: none; }
 #github-camera-form { margin-top: 8px; }
-#github-camera-form label { color: #37594d; font-size: 12px; font-weight: 650; }
-#github-camera-form .key-row { flex-wrap: wrap; margin: 6px 0; }
-#github-camera-form .key-row input {
+#github-camera-form label, #github-operator-form label { color: #37594d; font-size: 12px; font-weight: 650; }
+#github-camera-form .key-row, #github-operator-form .key-row { flex-wrap: wrap; margin: 6px 0; }
+#github-camera-form .key-row input, #github-operator-form .key-row input {
   flex: 1 0 100%;
   width: 100%;
   padding: 7px 8px;
@@ -152,9 +152,10 @@ main { max-width: 1640px; }
   border-radius: 7px;
 }
 #github-camera-form p { margin: 6px 0; }
-#github-remote-controls a { text-decoration: none; }
 #github-remote-controls p { margin: 6px 0; }
-#github-remote-status { color: #37594d; }
+#github-remote-status, #github-operator-status { color: #37594d; }
+#github-operator-settings > summary { color: var(--green); cursor: pointer; font-size: 12px; }
+#github-operator-status:empty { display: none; }
 #github-photo-empty {
   display: grid;
   height: 100%;

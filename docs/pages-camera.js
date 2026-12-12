@@ -6,7 +6,9 @@ window.BalconyGithubCamera = (() => {
     && /\/balcony-twin(?:\/(?:index\.html)?)?$/.test(location.pathname);
   const enabled = production || localPreview;
   const repo = 'https://api.github.com/repos/returndmutc-ui/balcony-photo-inbox/contents/';
+  const dispatchUrl = 'https://api.github.com/repos/returndmutc-ui/balcony-photo-inbox/actions/workflows/request-capture.yml/dispatches';
   const interval = 15_000;
+  const fineGrainedToken = /^github_pat_[A-Za-z0-9_]{10,240}$/;
   const photoPath = 'latest.jpg';
   const resultPath = 'latest-recognition.json';
   const requestPath = 'capture-request.json';
@@ -128,12 +130,56 @@ window.BalconyGithubCamera = (() => {
     return result;
   }
 
+  async function dispatchCapture(operatorToken, signal) {
+    const response = await fetch(dispatchUrl, {
+      method: 'POST',
+      headers: {Accept: 'application/vnd.github+json', 'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + operatorToken, 'X-GitHub-Api-Version': '2026-03-10'},
+      body: JSON.stringify({ref: 'main'}),
+      mode: 'cors',
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal,
+    });
+    if (response.status === 204) return null;
+    if (response.status === 200) {
+      const payload = await response.json().catch(() => null);
+      const id = payload?.workflow_run_id;
+      const runId = typeof id === 'string' || Number.isSafeInteger(id) ? String(id) : '';
+      return /^[0-9]{1,20}$/.test(runId) ? runId : null;
+    }
+    if (response.status === 429 || (response.status === 403
+        && (response.headers.get('X-RateLimit-Remaining') === '0' || response.headers.has('Retry-After')))) {
+      throw new RequestError(429, 'GitHub 暂时限制拍照请求，请稍后重试。');
+    }
+    if (response.status === 401) {
+      throw new RequestError(401, '拍照令牌无效或已过期，请重新填写。');
+    }
+    if (response.status === 403 || response.status === 404) {
+      throw new RequestError(response.status, '拍照令牌无法启动工作流，请检查是否授权该仓库的 Actions 读写权限。');
+    }
+    if (response.status === 422) {
+      throw new RequestError(422, 'GitHub 未接受拍照请求，请检查拍照工作流是否启用。');
+    }
+    throw new RequestError(response.status, 'GitHub 未返回拍照请求确认，请稍后查看进度。');
+  }
+
   function start({setPhoto, setStatus, clearRecognition, applyRecognition}) {
     const form = document.getElementById('github-camera-form');
     const input = document.getElementById('github-camera-token');
     const refresh = document.getElementById('github-camera-refresh');
     const clear = document.getElementById('github-camera-clear');
     const remote = document.getElementById('github-remote-status');
+    const capture = document.getElementById('github-remote-capture');
+    const operatorSettings = document.getElementById('github-operator-settings');
+    const operatorForm = document.getElementById('github-operator-form');
+    const operatorInput = document.getElementById('github-operator-token');
+    const operatorStatus = document.getElementById('github-operator-status');
+    const operatorClear = document.getElementById('github-operator-clear');
+    let operatorToken = '';
+    let dispatchRequest, submission, latestRequestId, latestPending;
     let token = '';
     let timer, controller, photoUrl, photoHash, appliedKey, appliedStatus;
     let revision = 0;
@@ -142,19 +188,56 @@ window.BalconyGithubCamera = (() => {
       if (remote.textContent !== message) remote.textContent = message;
     }
 
+    function showSubmission() {
+      if (!token) {
+        setRemote('已提交，等待摄像头。连接下方的查看令牌可跟踪进度。');
+      } else if (Date.now() - submission.startedAt > 90_000) {
+        setRemote('拍照请求已提交，暂未收到摄像头请求记录。');
+      } else {
+        setRemote('已提交，等待摄像头。');
+      }
+    }
+
     function showCapture({markers, error}, recognitionFailed) {
+      if (dispatchRequest) return;
       if (error) {
+        if (submission) {
+          setRemote('拍照请求已提交，暂时无法读取进度。');
+          return;
+        }
         if (error.status === 401 || error.status === 403) setRemote('查看令牌无法读取拍照进度，请检查私有仓库的 Contents 读取权限。');
         else setRemote('暂时无法读取拍照进度，会自动重试。');
         return;
       }
       const [latest, uploaded] = markers;
+      latestRequestId = latest?.request_id;
+      const hasReceipt = !!latest && uploaded?.request_id === latest.request_id;
+      const expired = !!latest && Date.now() >= latest.expires_at * 1000;
+      latestPending = latest && !hasReceipt && !expired ? latest : undefined;
+      let existing = false;
+      if (submission) {
+        const startedAt = Math.floor(submission.startedAt / 1000);
+        const matches = latest && (submission.runId ? latest.request_id === submission.runId
+          : latest.request_id !== submission.previousId && latest.issued_at >= startedAt);
+        if (matches) {
+          submission = undefined;
+        } else {
+          const activeBeforeDispatch = latestPending && latest.issued_at < startedAt;
+          existing = !!latest && (latest.request_id === submission.existingId || activeBeforeDispatch);
+          if (!existing) {
+            showSubmission();
+            return;
+          }
+          submission.existingId = latest.request_id;
+          if (hasReceipt || expired) submission = undefined;
+        }
+      }
       if (!latest) {
         setRemote(photoHash ? '尚未收到远程拍照请求。' : '暂未查到远程拍照请求。若已运行，请检查查看令牌权限。');
         return;
       }
-      const label = '最近请求（' + timestamp.format(latest.issued_at * 1000) + '）';
-      if (uploaded?.request_id === latest.request_id) {
+      const label = (existing ? '已有请求（' : '最近请求（') + timestamp.format(latest.issued_at * 1000) + '）';
+      if (hasReceipt) {
         if (uploaded.photo_sha256 !== photoHash) {
           setRemote(label + '已拍照并上传，当前显示的照片尚未匹配本次请求。');
         } else if (appliedKey) {
@@ -164,7 +247,7 @@ window.BalconyGithubCamera = (() => {
             ? '已拍照并同步，云端识别暂未完成。'
             : '已拍照并同步，正在等待云端识别。'));
         }
-      } else if (Date.now() >= latest.expires_at * 1000) {
+      } else if (expired) {
         setRemote(label + '已过期，未收到本次照片。可以重新发起远程拍照。');
       } else {
         setRemote(label + '已发出，正在等待摄像头上传照片。');
@@ -280,7 +363,8 @@ window.BalconyGithubCamera = (() => {
           token = '';
           input.value = '';
           resetPhoto();
-          setRemote('请重新连接有效的查看令牌，以查看拍照进度。');
+          if (submission) showSubmission();
+          else if (!dispatchRequest) setRemote('请重新连接有效的查看令牌，以查看拍照进度。');
         }
         if (error.status === 429) nextInterval = 60_000;
       } finally {
@@ -300,17 +384,94 @@ window.BalconyGithubCamera = (() => {
       }
     }
 
+    operatorForm.addEventListener('submit', event => {
+      event.preventDefault();
+      if (dispatchRequest) return;
+      const next = operatorInput.value.trim();
+      if (!fineGrainedToken.test(next)) {
+        operatorStatus.textContent = '请输入 github_pat_ 开头的精细化拍照令牌。';
+        return;
+      }
+      if (next === token) {
+        operatorStatus.textContent = '请使用单独的 Actions 读写令牌。';
+        return;
+      }
+      operatorToken = next;
+      operatorInput.value = '';
+      operatorStatus.textContent = '令牌已启用，点击「远程拍照」提交请求。';
+    });
+
+    operatorClear.addEventListener('click', () => {
+      operatorToken = '';
+      operatorInput.value = '';
+      operatorStatus.textContent = '已清除拍照令牌。';
+      dispatchRequest?.abort();
+    });
+
+    capture.addEventListener('click', async () => {
+      if (capture.disabled || dispatchRequest) return;
+      if (!operatorToken) {
+        operatorSettings.open = true;
+        operatorStatus.textContent = '请先输入并启用拍照令牌。';
+        operatorInput.focus();
+        return;
+      }
+
+      const request = new AbortController();
+      dispatchRequest = request;
+      const startedAt = Date.now();
+      const previousId = latestRequestId;
+      const existingId = latestPending && latestPending.expires_at * 1000 > startedAt
+        ? latestPending.request_id : undefined;
+      capture.disabled = true;
+      const timeout = setTimeout(() => request.abort(), 15_000);
+      let cooldown = 0;
+      setRemote('正在提交远程拍照请求…');
+      try {
+        const runId = await dispatchCapture(operatorToken, request.signal);
+        submission = {startedAt, previousId, runId, existingId};
+        cooldown = interval;
+        showSubmission();
+        operatorSettings.open = false;
+        operatorStatus.textContent = operatorToken ? '拍照令牌已启用。' : '已清除拍照令牌。';
+      } catch (error) {
+        if (error.status === 401 || error.status === 403 || error.status === 404) {
+          operatorToken = '';
+          operatorInput.value = '';
+          operatorSettings.open = true;
+          operatorStatus.textContent = error.message;
+        }
+        if (error.status === 429) cooldown = 60_000;
+        if (error instanceof RequestError) {
+          setRemote(error.message);
+        } else {
+          cooldown = interval;
+          setRemote('未收到 GitHub 确认，请先查看拍照进度再重试。');
+        }
+      } finally {
+        clearTimeout(timeout);
+        dispatchRequest = undefined;
+        if (cooldown) setTimeout(() => { capture.disabled = false; }, cooldown);
+        else capture.disabled = false;
+        if (submission) poll();
+      }
+    });
+
     form.addEventListener('submit', event => {
       event.preventDefault();
       const next = input.value.trim();
-      if (!/^github_pat_[A-Za-z0-9_]{10,240}$/.test(next)) {
+      if (!fineGrainedToken.test(next)) {
         setStatus('请输入 github_pat_ 开头的照片查看令牌。');
+        return;
+      }
+      if (next === operatorToken) {
+        setStatus('请使用单独的 Contents 只读令牌查看照片。');
         return;
       }
       cancel();
       if (token !== next) resetPhoto();
       token = next;
-      setRemote('正在读取远程拍照进度…');
+      if (!dispatchRequest) setRemote('正在读取远程拍照进度…');
       setStatus('正在读取摄像头照片与识别结果…');
       poll();
     });
@@ -320,7 +481,8 @@ window.BalconyGithubCamera = (() => {
       token = '';
       input.value = '';
       resetPhoto();
-      setRemote(remoteDisconnected);
+      if (submission) showSubmission();
+      else if (!dispatchRequest) setRemote(remoteDisconnected);
       setStatus('已清除查看令牌，自动同步已暂停。');
     });
 
