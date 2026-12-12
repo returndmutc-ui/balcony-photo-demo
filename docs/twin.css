@@ -171,6 +171,12 @@ main { max-width: 1640px; }
 #github-remote-status, #github-operator-status { color: #37594d; overflow-wrap: anywhere; }
 #github-operator-settings > summary { color: var(--green); cursor: pointer; font-size: 12px; }
 #github-operator-status:empty { display: none; }
+#github-operator-status:not(:empty) {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #edf4ed;
+  line-height: 1.5;
+}
 #github-photo-empty {
   display: grid;
   height: 100%;

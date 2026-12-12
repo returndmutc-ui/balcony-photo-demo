@@ -462,22 +462,6 @@ window.BalconyGithubCamera = (() => {
 
     operatorForm.addEventListener('submit', event => {
       event.preventDefault();
-      if (capture.disabled || dispatchRequest) {
-        operatorStatus.textContent = '拍照请求正在处理，请稍后再试。';
-        return;
-      }
-      const next = operatorInput.value.trim();
-      if (!fineGrainedToken.test(next)) {
-        operatorStatus.textContent = '请输入 github_pat_ 开头的精细化拍照令牌。';
-        return;
-      }
-      if (next === token) {
-        operatorStatus.textContent = '请使用单独的 Actions 读写令牌。';
-        return;
-      }
-      operatorToken = next;
-      operatorInput.value = '';
-      operatorStatus.textContent = '拍照令牌已启用。';
       requestCapture();
     });
 
@@ -490,11 +474,18 @@ window.BalconyGithubCamera = (() => {
 
     async function requestCapture() {
       if (capture.disabled || dispatchRequest) return;
-      if (!operatorToken) {
-        operatorSettings.open = true;
-        operatorStatus.textContent = '请填写拍照令牌，再点击「启用并拍照」。';
-        operatorInput.focus();
-        return;
+      const entered = operatorInput.value.trim();
+      if (entered || !operatorToken) {
+        if (!fineGrainedToken.test(entered) || entered === token) {
+          operatorSettings.open = true;
+          operatorStatus.textContent = entered === token && entered
+            ? '请填写单独的 Actions 读写令牌。'
+            : '请填写 github_pat_ 开头的 GitHub 拍照令牌，再点击「远程拍照」。';
+          operatorInput.focus();
+          return;
+        }
+        operatorToken = entered;
+        operatorInput.value = '';
       }
 
       const request = new AbortController();
@@ -504,35 +495,46 @@ window.BalconyGithubCamera = (() => {
       const existingId = latestPending && latestPending.expires_at * 1000 > startedAt
         ? latestPending.request_id : undefined;
       capture.disabled = true;
+      capture.textContent = '提交中…';
+      operatorStatus.textContent = '正在向 GitHub 提交拍照请求。';
       const timeout = setTimeout(() => request.abort(), 15_000);
       let cooldown = 0;
+      let cooldownLabel = '稍后重试';
       setRemote('正在提交远程拍照请求…');
       try {
         const runId = await dispatchCapture(operatorToken, request.signal);
         submission = {startedAt, previousId, runId, existingId};
         cooldown = interval;
+        cooldownLabel = '已提交';
         showSubmission();
         operatorSettings.open = false;
-        operatorStatus.textContent = operatorToken ? '拍照令牌已启用。' : '已清除拍照令牌。';
+        operatorStatus.textContent = operatorToken ? '拍照令牌已启用，本次页面有效。' : '已清除拍照令牌。';
       } catch (error) {
         if (error.status === 401 || error.status === 403 || error.status === 404) {
           operatorToken = '';
           operatorInput.value = '';
           operatorSettings.open = true;
-          operatorStatus.textContent = error.message;
+          operatorInput.focus();
         }
         if (error.status === 429) cooldown = 60_000;
         if (error instanceof RequestError) {
-          setRemote(error.message);
+          operatorStatus.textContent = error.message;
         } else {
           cooldown = interval;
-          setRemote('未收到 GitHub 确认，请先查看拍照进度再重试。');
+          operatorStatus.textContent = '未收到 GitHub 确认，请先查看拍照进度再重试。';
         }
+        setRemote('');
       } finally {
         clearTimeout(timeout);
         dispatchRequest = undefined;
-        if (cooldown) setTimeout(() => { capture.disabled = false; }, cooldown);
-        else capture.disabled = false;
+        const releaseCapture = () => {
+          capture.disabled = false;
+          capture.textContent = '远程拍照';
+        };
+        if (cooldown) {
+          capture.textContent = cooldownLabel;
+          setTimeout(releaseCapture, cooldown);
+        } else releaseCapture();
         if (submission) poll();
       }
     }
