@@ -305,7 +305,9 @@ window.BalconyGithubCamera = (() => {
       const label = (existing ? '已有请求（' : '最近请求（') + timestamp.format(latest.issued_at * 1000) + '）';
       if (hasReceipt) {
         if (uploaded.photo_sha256 !== photoHash) {
-          setRemote(label + '已拍照并上传，当前显示的照片尚未匹配本次请求。');
+          setRemote(label + (photoHash
+            ? '已拍照并上传。当前显示另一张照片。'
+            : '已拍照并上传，正在读取照片。'));
         } else if (appliedKey) {
           setRemote(label + '已拍照并上传，三维衣架已同步。');
         } else {
@@ -460,7 +462,10 @@ window.BalconyGithubCamera = (() => {
 
     operatorForm.addEventListener('submit', event => {
       event.preventDefault();
-      if (dispatchRequest) return;
+      if (capture.disabled || dispatchRequest) {
+        operatorStatus.textContent = '拍照请求正在处理，请稍后再试。';
+        return;
+      }
       const next = operatorInput.value.trim();
       if (!fineGrainedToken.test(next)) {
         operatorStatus.textContent = '请输入 github_pat_ 开头的精细化拍照令牌。';
@@ -472,7 +477,8 @@ window.BalconyGithubCamera = (() => {
       }
       operatorToken = next;
       operatorInput.value = '';
-      operatorStatus.textContent = '令牌已启用，点击「远程拍照」提交请求。';
+      operatorStatus.textContent = '拍照令牌已启用。';
+      requestCapture();
     });
 
     operatorClear.addEventListener('click', () => {
@@ -482,11 +488,11 @@ window.BalconyGithubCamera = (() => {
       dispatchRequest?.abort();
     });
 
-    capture.addEventListener('click', async () => {
+    async function requestCapture() {
       if (capture.disabled || dispatchRequest) return;
       if (!operatorToken) {
         operatorSettings.open = true;
-        operatorStatus.textContent = '请先输入并启用拍照令牌。';
+        operatorStatus.textContent = '请填写拍照令牌，再点击「启用并拍照」。';
         operatorInput.focus();
         return;
       }
@@ -529,7 +535,9 @@ window.BalconyGithubCamera = (() => {
         else capture.disabled = false;
         if (submission) poll();
       }
-    });
+    }
+
+    capture.addEventListener('click', requestCapture);
 
     form.addEventListener('submit', event => {
       event.preventDefault();

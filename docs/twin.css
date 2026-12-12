@@ -158,10 +158,17 @@ main { max-width: 1640px; }
   gap: 7px;
   line-height: 1.5;
 }
-#github-camera-remember { flex: none; margin: 2px 0 0; accent-color: var(--green); }
+#github-camera-remember {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin: 2px 0 0;
+  accent-color: var(--green);
+}
 #github-camera-remember-status:empty { display: none; }
 #github-remote-controls p { margin: 6px 0; }
-#github-remote-status, #github-operator-status { color: #37594d; }
+#github-remote-status, #github-operator-status { color: #37594d; overflow-wrap: anywhere; }
 #github-operator-settings > summary { color: var(--green); cursor: pointer; font-size: 12px; }
 #github-operator-status:empty { display: none; }
 #github-photo-empty {
