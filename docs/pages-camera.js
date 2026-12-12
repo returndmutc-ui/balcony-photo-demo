@@ -414,6 +414,16 @@ window.BalconyGithubCamera = (() => {
           return;
         }
 
+        if (result.rotation_degrees !== 180) {
+          const message = '正在等待旋转后的照片识别结果';
+          if (appliedKey) {
+            appliedKey = undefined;
+            clearRecognition(message);
+          }
+          setStatus(message);
+          return;
+        }
+
         const key = photoHash + ':' + JSON.stringify(result.items);
         if (appliedKey === key) {
           setStatus(appliedStatus);

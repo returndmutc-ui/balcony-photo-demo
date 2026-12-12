@@ -185,3 +185,8 @@ main { max-width: 1640px; }
   padding: 14px;
   text-align: center;
 }
+
+.photo-card .photo img.github-photo-rotated {
+  image-orientation: none;
+  transform: rotate(180deg);
+}

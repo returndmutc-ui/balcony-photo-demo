@@ -250,9 +250,11 @@ async function initHosted() {
   loadWeather();
   window.BalconyGithubCamera.start({
     setPhoto(url) {
-      if (url) $('photo').src = url;
-      else $('photo').removeAttribute('src');
-      $('photo').hidden = !url;
+      const photo = $('photo');
+      if (url) photo.src = url;
+      else photo.removeAttribute('src');
+      photo.classList.toggle('github-photo-rotated', !!url);
+      photo.hidden = !url;
       $('github-photo-empty').hidden = !!url;
       $('photo-origin').textContent = url ? 'ESP 摄像头 · GitHub 私有照片仓库' : '';
     },
