@@ -8,6 +8,7 @@ window.BalconyGithubCamera = (() => {
   const repo = 'https://api.github.com/repos/returndmutc-ui/balcony-photo-inbox/contents/';
   const dispatchUrl = 'https://api.github.com/repos/returndmutc-ui/balcony-photo-inbox/actions/workflows/request-capture.yml/dispatches';
   const interval = 15_000;
+  const viewerStorageKey = 'balcony-photo-inbox.viewer-token.v1';
   const fineGrainedToken = /^github_pat_[A-Za-z0-9_]{10,240}$/;
   const photoPath = 'latest.jpg';
   const resultPath = 'latest-recognition.json';
@@ -25,7 +26,7 @@ window.BalconyGithubCamera = (() => {
   }
 
   async function readRaw(path, maxBytes, token, signal) {
-    const response = await fetch(repo + path, {
+    const response = await fetch(path ? repo + path : repo.slice(0, -1), {
       headers: {Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + token},
       mode: 'cors',
       credentials: 'omit',
@@ -41,12 +42,17 @@ window.BalconyGithubCamera = (() => {
       throw new RequestError(response.status, '查看令牌无效或缺少照片仓库的 Contents 读取权限。');
     }
     if (response.status === 404) {
+      if (!path) throw new RequestError(403, '查看令牌无法读取照片仓库，请检查 Contents 读取权限。');
       throw new RequestError(404, path === photoPath
         ? '没有读取到最新照片，请检查摄像头上传或令牌权限。'
         : '正在等待云端识别结果。');
     }
     if (!response.ok || !response.body) {
       throw new RequestError(response.status, 'GitHub 暂时无法读取该文件。');
+    }
+    if (!path) {
+      await response.body.cancel();
+      return;
     }
     if (Number(response.headers.get('Content-Length')) > maxBytes) {
       await response.body.cancel();
@@ -171,6 +177,8 @@ window.BalconyGithubCamera = (() => {
     const input = document.getElementById('github-camera-token');
     const refresh = document.getElementById('github-camera-refresh');
     const clear = document.getElementById('github-camera-clear');
+    const remember = document.getElementById('github-camera-remember');
+    const rememberStatus = document.getElementById('github-camera-remember-status');
     const remote = document.getElementById('github-remote-status');
     const capture = document.getElementById('github-remote-capture');
     const operatorSettings = document.getElementById('github-operator-settings');
@@ -180,9 +188,67 @@ window.BalconyGithubCamera = (() => {
     const operatorClear = document.getElementById('github-operator-clear');
     let operatorToken = '';
     let dispatchRequest, submission, latestRequestId, latestPending;
-    let token = '';
+    let token = '', verifiedViewer = false;
     let timer, controller, photoUrl, photoHash, appliedKey, appliedStatus;
     let revision = 0;
+
+    function removeSavedViewer(matchingToken) {
+      try {
+        if (!matchingToken || localStorage.getItem(viewerStorageKey) === matchingToken) {
+          localStorage.removeItem(viewerStorageKey);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function forgetViewer(message, matchingToken) {
+      remember.checked = false;
+      rememberStatus.textContent = removeSavedViewer(matchingToken)
+        ? message : '浏览器无法移除已保存的令牌，请清除此网站的站点数据。';
+    }
+
+    function saveViewer() {
+      if (!remember.checked || !verifiedViewer || !token || token === operatorToken) return;
+      try {
+        if (localStorage.getItem(viewerStorageKey) !== token) localStorage.setItem(viewerStorageKey, token);
+        rememberStatus.textContent = '此设备已记住查看令牌。';
+      } catch {
+        remember.checked = false;
+        rememberStatus.textContent = '当前浏览器无法记住令牌，本次仍可正常查看。';
+      }
+    }
+
+    function restoreViewer() {
+      try {
+        const saved = localStorage.getItem(viewerStorageKey);
+        if (!saved) return false;
+        if (!fineGrainedToken.test(saved)) {
+          removeSavedViewer(saved);
+          return false;
+        }
+        token = saved;
+        remember.checked = true;
+        rememberStatus.textContent = '正在恢复已记住的查看连接…';
+        setStatus('正在同步最新照片与识别结果…');
+        poll();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function downloadPhoto(viewerToken, signal) {
+      try {
+        return await readRaw(photoPath, 3 * 1024 * 1024, viewerToken, signal);
+      } catch (error) {
+        if (error.status !== 404 || !remember.checked) throw error;
+        // A private-repo 404 can hide a rejected token. Verify Contents access at the root.
+        await readRaw('', 0, viewerToken, signal);
+        return null;
+      }
+    }
 
     function setRemote(message) {
       if (remote.textContent !== message) remote.textContent = message;
@@ -312,7 +378,13 @@ window.BalconyGithubCamera = (() => {
       try {
         const pending = readRaw(resultPath, 256 * 1024, token, request.signal)
           .then(bytes => ({bytes}), error => ({error}));
-        const bytes = await readRaw(photoPath, 3 * 1024 * 1024, token, request.signal);
+        const bytes = await downloadPhoto(token, request.signal);
+        if (requestRevision !== revision) return;
+        if (!verifiedViewer) {
+          verifiedViewer = true;
+          saveViewer();
+        }
+        if (bytes === null) throw new RequestError(404, '仓库暂时没有最新照片，正在等待摄像头上传。');
         const hash = await jpegHash(bytes);
         if (requestRevision !== revision) return;
         if (hash !== photoHash) await showPhoto(bytes, hash, requestRevision);
@@ -360,7 +432,9 @@ window.BalconyGithubCamera = (() => {
           ? '无法连接 GitHub，请检查网络。' : error.message);
         if (error.status === 401 || error.status === 403) {
           request.abort();
+          if (remember.checked) forgetViewer('已移除失效的查看令牌。', token);
           token = '';
+          verifiedViewer = false;
           input.value = '';
           resetPhoto();
           if (submission) showSubmission();
@@ -459,7 +533,7 @@ window.BalconyGithubCamera = (() => {
 
     form.addEventListener('submit', event => {
       event.preventDefault();
-      const next = input.value.trim();
+      const next = input.value.trim() || token;
       if (!fineGrainedToken.test(next)) {
         setStatus('请输入 github_pat_ 开头的照片查看令牌。');
         return;
@@ -469,17 +543,38 @@ window.BalconyGithubCamera = (() => {
         return;
       }
       cancel();
-      if (token !== next) resetPhoto();
+      if (token !== next) {
+        if (token && remember.checked) removeSavedViewer(token);
+        verifiedViewer = false;
+        resetPhoto();
+      }
       token = next;
+      input.value = '';
       if (!dispatchRequest) setRemote('正在读取远程拍照进度…');
       setStatus('正在读取摄像头照片与识别结果…');
       poll();
     });
 
+    remember.addEventListener('change', () => {
+      if (!remember.checked) forgetViewer('');
+      else if (verifiedViewer) saveViewer();
+      else rememberStatus.textContent = '连接成功后会在此设备记住查看令牌。';
+    });
+
+    window.addEventListener('storage', event => {
+      if (event.key !== viewerStorageKey && event.key !== null) return;
+      if (remember.checked && event.newValue !== token) {
+        remember.checked = false;
+        rememberStatus.textContent = '';
+      }
+    });
+
     clear.addEventListener('click', () => {
       cancel();
       token = '';
+      verifiedViewer = false;
       input.value = '';
+      forgetViewer('');
       resetPhoto();
       if (submission) showSubmission();
       else if (!dispatchRequest) setRemote(remoteDisconnected);
@@ -490,7 +585,7 @@ window.BalconyGithubCamera = (() => {
       if (document.hidden) cancel();
       else poll();
     });
-    setStatus('填写查看令牌后连接，识别完成会自动更新三维衣架。');
+    if (!restoreViewer()) setStatus('填写查看令牌后连接，识别完成会自动更新三维衣架。');
   }
 
   return {enabled, start};

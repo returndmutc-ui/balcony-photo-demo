@@ -152,6 +152,14 @@ main { max-width: 1640px; }
   border-radius: 7px;
 }
 #github-camera-form p { margin: 6px 0; }
+#github-camera-remember-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.5;
+}
+#github-camera-remember { flex: none; margin: 2px 0 0; accent-color: var(--green); }
+#github-camera-remember-status:empty { display: none; }
 #github-remote-controls p { margin: 6px 0; }
 #github-remote-status, #github-operator-status { color: #37594d; }
 #github-operator-settings > summary { color: var(--green); cursor: pointer; font-size: 12px; }
