@@ -116,8 +116,8 @@ main { max-width: 1640px; }
 #outfit-avatar > svg { display: block; width: 100%; height: auto; }
 .outfit-callout-line { fill: none; stroke: #94725a; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
 .outfit-callout rect { fill: #fffbf0; stroke: #d9c6ab; stroke-width: 1; }
-.outfit-callout-kind { fill: #896c54; font-size: 11px; font-weight: 600; }
-.outfit-callout-name { fill: #624a37; font-size: 14px; font-weight: 700; }
+.outfit-callout-kind { fill: #896c54; font-size: 12px; font-weight: 600; }
+.outfit-callout-name { fill: #624a37; font-size: 16px; font-weight: 700; }
 .outfit-stage figcaption { font-size: 11px; color: #785e48; }
 #outfit-weather { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 710px) {
